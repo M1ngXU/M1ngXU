@@ -18,6 +18,9 @@ jobs:
           docker build -t metrics:3.34.0 - <<'DOCKER'
           FROM ghcr.io/lowlighter/metrics@sha256:b8013996b12be3ea049fad2e18db6b31083575a197e43ed63a690a094b9164fb
           WORKDIR /metrics/source/plugins
+          # Never dump repository-level debug traces into public failure logs.
+          RUN sed -i 's/message => debugged.push(message)/() => {}/' ../app/action/index.mjs && \
+              ! grep -q 'debugged.push' ../app/action/index.mjs && node --check ../app/action/index.mjs
           # Only the Manager badge depends on the retired Projects API.
           RUN sed -i '/^    projects(/,/^    }/d' achievements/queries/achievements.graphql && \
               sed -i '/^  \/\/Manager$/,/^  }$/d' achievements/list/users.mjs
