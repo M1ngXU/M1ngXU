@@ -12,7 +12,25 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: lowlighter/metrics@latest
+      # Keep the action and its local image on the same release.
+      - name: Patch classic Projects and repository pagination in Metrics 3.34.0
+        run: |
+          docker build -t metrics:3.34.0 - <<'DOCKER'
+          FROM ghcr.io/lowlighter/metrics@sha256:b8013996b12be3ea049fad2e18db6b31083575a197e43ed63a690a094b9164fb
+          WORKDIR /metrics/source/plugins
+          # Only the Manager badge depends on the retired Projects API.
+          RUN sed -i '/^    projects(/,/^    }/d' achievements/queries/achievements.graphql && \
+              sed -i '/^  \/\/Manager$/,/^  }$/d' achievements/list/users.mjs
+          # Retry the first page after halving the batch. Compare each page
+          # with the batch size and stop at the configured per-list limit.
+          RUN sed -i -e 's/^        do {$/        while (true) {/' \
+                  -e 's/if (pushed < repositories)/if (!cursor || pushed < _batch || data.user[type].nodes.length >= repositories)/' \
+                  -e '/^        while ((pushed)/d' \
+                  -e 's/^              throw error$/              throw new Error("Repository query failed: " + (error.errors?.[0]?.type ?? error.status ?? "unknown"))/' base/index.mjs && \
+              node --check base/index.mjs && node --check achievements/list/users.mjs
+          WORKDIR /metrics
+          DOCKER
+      - uses: lowlighter/metrics@65836723097537a54cd8eb90f61839426b4266b6
         with:
           # Your GitHub token
           # The following scopes are required:
@@ -23,6 +41,11 @@ jobs:
           #  - read:packages (for some packages related data)
           #  - repo          (optional, if you want to include private repositories)
           token: ${{ secrets.METRICS_TOKEN }}
+
+          use_prebuilt_image: "no"
+          plugins_errors_fatal: yes
+          repositories: 200
+          repositories_batch: 10
 
           # Options
           template: classic
