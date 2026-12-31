@@ -21,6 +21,8 @@ jobs:
           # Only the Manager badge depends on the retired Projects API.
           RUN sed -i '/^    projects(/,/^    }/d' achievements/queries/achievements.graphql && \
               sed -i '/^  \/\/Manager$/,/^  }$/d' achievements/list/users.mjs
+          # GitHub can return null authors for unlinked commits.
+          RUN sed -i 's/author[.]login/author?.login/g' lines/index.mjs && node --check lines/index.mjs
           # Retry the first page after halving the batch. Compare each page
           # with the batch size and stop at the configured per-list limit.
           RUN sed -i -e 's/^        do {$/        while (true) {/' \
